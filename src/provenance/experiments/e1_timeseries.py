@@ -54,7 +54,16 @@ def pooled_year_rates(texts):
 
 def main():
     result = {}
-    for name, path in [("hn", paths.HN_COMMENTS), ("arxiv", paths.ARXIV_ABSTRACTS)]:
+    # arXiv: prefer the deep wide sample; fall back to the legacy corpus.
+    arxiv_path = paths.ARXIV_WIDE if paths.ARXIV_WIDE.exists() else paths.ARXIV_ABSTRACTS
+    if arxiv_path is paths.ARXIV_ABSTRACTS:
+        print("note: wide arXiv sample not found; using legacy corpus")
+    corpora_pairs = [("hn", paths.HN_COMMENTS), ("arxiv", arxiv_path)]
+    if paths.ARXIV_CV.exists():
+        corpora_pairs.append(("cscv", paths.ARXIV_CV))  # cs.CV control
+    else:
+        print("note: cs.CV control corpus not collected; skipping cscv series")
+    for name, path in corpora_pairs:
         rows = corpora.read_jsonl(path)
         by_year = collections.defaultdict(list)
         for r in rows:

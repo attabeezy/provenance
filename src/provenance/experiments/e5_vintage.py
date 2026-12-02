@@ -20,6 +20,8 @@ For each pair x family, the in-domain 95%/99% TPR thresholds of the
   fpr@95, fpr@99  fraction of webtext_human flagged at those thresholds
   vintage_auc     AUC of gpt2_ai (positives) vs webtext_human (negatives)
 
+Proportions carry Wilson 95% CIs; AUCs carry bootstrap 95% CIs.
+
 Mean folk-marker rates per corpus (vintage vs 2023 pairs) are included so
 the marker movement between model generations reads like E1-E2.
 
@@ -33,7 +35,8 @@ from sklearn.metrics import roc_auc_score
 
 from .. import corpora, paths
 from . import e3_detector
-from .detectors import fit_folk, fpr_at, matrix, threshold_for_tpr
+from .detectors import (fit_folk, fpr_at, matrix, threshold_for_tpr,
+                        prop_with_ci, bootstrap_auc_ci)
 
 VINTAGE_PAIRS = ["gpt2_ai", "webtext_human"]
 MARKERS = ["emdash_per_1k", "core_per_1k", "triad_per_1k"]
@@ -54,13 +57,22 @@ def marker_rates():
 
 
 def vintage_block(scores_g2, scores_wt, thr95, thr99, y):
+    both = np.concatenate([scores_g2, scores_wt])
+    k95 = int(np.sum(scores_g2 >= thr95))
+    k99 = int(np.sum(scores_g2 >= thr99))
+    kf95 = int(np.sum(scores_wt >= thr95))
+    kf99 = int(np.sum(scores_wt >= thr99))
     return {
-        "recall@95": float(np.mean(scores_g2 >= thr95)),
-        "recall@99": float(np.mean(scores_g2 >= thr99)),
-        "fpr@95": fpr_at(scores_wt, thr95),
-        "fpr@99": fpr_at(scores_wt, thr99),
-        "vintage_auc": float(roc_auc_score(
-            y, np.concatenate([scores_g2, scores_wt]))),
+        "recall@95": round(k95 / len(scores_g2), 4),
+        "recall@95_ci": prop_with_ci(k95, len(scores_g2)),
+        "recall@99": round(k99 / len(scores_g2), 4),
+        "recall@99_ci": prop_with_ci(k99, len(scores_g2)),
+        "fpr@95": round(kf95 / len(scores_wt), 4),
+        "fpr@95_ci": prop_with_ci(kf95, len(scores_wt)),
+        "fpr@99": round(kf99 / len(scores_wt), 4),
+        "fpr@99_ci": prop_with_ci(kf99, len(scores_wt)),
+        "vintage_auc": float(roc_auc_score(y, both)),
+        "vintage_auc_ci": bootstrap_auc_ci(y, both),
     }
 
 
@@ -125,10 +137,11 @@ def main():
     for tag in ["W", "H"]:
         for kind in ["folk", "tfidf", "char"]:
             r = result[tag][kind]
+            lo, hi = r["vintage_auc_ci"]
             print(f"##### {tag} [{kind:5s}] "
                   f"recall@95 {r['recall@95']:.3f} @99 {r['recall@99']:.3f} | "
                   f"webtext fpr@95 {r['fpr@95']:.3f} @99 {r['fpr@99']:.3f} | "
-                  f"vintage AUC {r['vintage_auc']:.3f}")
+                  f"vintage AUC {r['vintage_auc']:.3f} [{lo:.3f}-{hi:.3f}]")
 
 
 if __name__ == "__main__":

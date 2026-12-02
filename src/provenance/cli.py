@@ -18,6 +18,12 @@ def main(argv=None):
     c.add_argument("corpus", choices=["hn", "arxiv", "gutenberg", "gpt2"])
     c.add_argument("years", nargs="*", type=int,
                    help="optional year filter (arxiv only)")
+    c.add_argument("--cat", default="cs.CL",
+                   help="arXiv category (default cs.CL)")
+    c.add_argument("--per-quarter", type=int, default=100, dest="per_quarter",
+                   help="arXiv docs per quarter cap (default 100)")
+    c.add_argument("--dest", default=None,
+                   help="output file name under data/raw (arxiv only)")
 
     d = sub.add_parser("download", help="download HF dataset assets")
     d.add_argument("asset", choices=["wiki", "hc3", "all"])
@@ -36,7 +42,9 @@ def main(argv=None):
         if args.corpus == "hn":
             collect.collect_hn()
         elif args.corpus == "arxiv":
-            collect.collect_arxiv(args.years or None)
+            dest = (paths.DATA_RAW / args.dest) if args.dest else None
+            collect.collect_arxiv(args.years or None, cat=args.cat,
+                                  per_quarter=args.per_quarter, dest=dest)
         elif args.corpus == "gpt2":
             collect.collect_gpt2()
         else:

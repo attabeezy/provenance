@@ -1,7 +1,9 @@
 # provenance
 
 Reproducibility codebase for the position paper "Authorship Needs Provenance, Not
-Prediction" (authors withheld).
+Prediction" by Benjamin Ekow Attabra, Yaw Osei Adjei, Samuel Partey Nadutey,
+Prince Winston Ashiagbor, Ephraim Teye-Mensah, John Nyamekye Dadzie, and
+Rodgers Kwabena Yeboah Kwarteng.
 
 The paper argues that AI-text detection, a prediction over the finished artifact,
 cannot serve as evidence in authorship disputes. Disputes need provenance: process
@@ -16,8 +18,9 @@ versioned here.
 src/provenance/          the code
   paths.py               central path config for every input/output location (PROVENANCE_ROOT override)
   features.py            marker suite: 32-item slop lexicon, em-dash, triads, not-X-but-Y, stats
-  corpora.py             jsonl IO + loaders for the eight comparison corpora
-  collect.py             networked collectors: Hacker News, arXiv cs.CL, Gutenberg; HF downloads
+  corpora.py             jsonl IO + loaders for the ten comparison corpora
+  collect.py             networked collectors: Hacker News, arXiv (any category, paginated),
+                         Gutenberg; HF downloads
   extract.py             derived corpora: wiki pairs, HC3 pairs, per-document feature caches
   cli.py                 the prov entry point (collect / download / extract / run)
   experiments/           E1 time series, E2 marker overlap, E3 detector grid, E4 arithmetic,
@@ -66,13 +69,21 @@ Signing in to Hugging Face is not required: both datasets are ungated.
 prov run e1        # marker time series (HN + arXiv), writes analysis/e1_timeseries.json
 prov run e1fig     # Figure 1 + e1_summary.json
 prov run e1report  # printable E1 table
-prov run e2        # marker overlap across 8 corpora + Figure 2
+prov run e2        # marker overlap across 10 corpora + Figure 2
 prov run e3        # classifier grid (folk / tfidf / char x W/H pairs); ~20 min
 prov run e4        # posterior + scale arithmetic + Figure 4 (needs e3)
 prov run e5        # vintage test: 2023-era detectors on 2019-era corpora
                    # (needs prov collect gpt2 + prov extract gpt2 first)
 prov run meta      # meta-audit: the paper scores its own draft (needs the local
                    # paper/draft.md, kept outside the repo)
+```
+
+Deep arXiv re-collections (the ones behind the revised E1 numbers and the
+cs.CV control):
+
+```powershell
+prov collect arxiv --per-quarter 500 --dest arxiv_abstracts_wide.jsonl   # cs.CL deep sample
+prov collect arxiv --cat cs.CV --per-quarter 500 --dest arxiv_cscv_abstracts.jsonl  # control field
 ```
 
 Determinism: seeds are fixed (`random_state=13` for all splits, `random.seed(13)` in

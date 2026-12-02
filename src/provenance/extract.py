@@ -135,14 +135,15 @@ def feat_cache():
     random.shuffle(pre)
     _emit("hn_pre", [(f"{r['year']}-{r['author']}", r["text"]) for r in pre[:6000]])
 
-    # arXiv pre-LLM (2010-2019)
-    rows = corpora.read_jsonl(paths.ARXIV_ABSTRACTS)
+    # arXiv pre-LLM (2010-2019) and post-LLM (2023-2026): the deep wide
+    # sample when present, else the legacy corpus
+    arxiv_src = (paths.ARXIV_WIDE if paths.ARXIV_WIDE.exists()
+                 else paths.ARXIV_ABSTRACTS)
+    rows = corpora.read_jsonl(arxiv_src)
     pre = [r for r in rows if 2010 <= r["year"] <= 2019]
     _emit("arxiv_pre", [(f"{r['year']}", r["text"]) for r in pre])
 
-    # arXiv post-LLM (2023-2026)
-    post = [r for r in corpora.read_jsonl(paths.ARXIV_ABSTRACTS)
-            if 2023 <= r["year"] <= 2026]
+    post = [r for r in rows if 2023 <= r["year"] <= 2026]
     _emit("arxiv_post", [(f"{r['year']}", r["text"]) for r in post])
 
 

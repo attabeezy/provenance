@@ -1,9 +1,12 @@
-"""Shared detector utilities: folk-classifier fitting and threshold ops.
+"""Shared detector utilities: folk-classifier fitting, thresholds, CIs.
 
-Used by experiments/e3_detector.py and experiments/meta_audit.py.
+Used by experiments/e3_detector.py, e5_vintage.py and meta_audit.py.
 """
+import math
+
 import numpy as np
 from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import roc_auc_score
 from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import StandardScaler
 
@@ -51,3 +54,40 @@ def threshold_for_tpr(y_te, probs, tpr_target):
 def fpr_at(scores, thr):
     """Fraction of scores at or above the threshold (scores of negatives)."""
     return float(np.mean(scores >= thr))
+
+
+def wilson(k, n, z=1.96):
+    """Wilson score interval for a proportion, as (lo, hi)."""
+    if n == 0:
+        return (0.0, 0.0)
+    p = k / n
+    denom = 1 + z * z / n
+    center = (p + z * z / (2 * n)) / denom
+    half = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / denom
+    return (round(max(0.0, center - half), 4),
+            round(min(1.0, center + half), 4))
+
+
+def prop_with_ci(k, n):
+    """Proportion with Wilson 95% CI: {'rate', 'ci_lo', 'ci_hi', 'n'}."""
+    lo, hi = wilson(k, n)
+    return {"rate": round(k / n, 4) if n else 0.0,
+            "ci_lo": lo, "ci_hi": hi, "n": n}
+
+
+def bootstrap_auc_ci(y, scores, n_boot=1000, seed=13):
+    """Percentile bootstrap 95% CI for AUC over stratified resampling."""
+    y = np.asarray(y)
+    scores = np.asarray(scores)
+    pos = np.where(y == 1)[0]
+    neg = np.where(y == 0)[0]
+    rng = np.random.default_rng(seed)
+    aucs = []
+    for _ in range(n_boot):
+        ps = rng.choice(pos, len(pos), replace=True)
+        ns = rng.choice(neg, len(neg), replace=True)
+        yy = np.concatenate([np.ones(len(ps)), np.zeros(len(ns))])
+        ss = np.concatenate([scores[ps], scores[ns]])
+        aucs.append(roc_auc_score(yy, ss))
+    lo, hi = np.percentile(aucs, [2.5, 97.5])
+    return (round(float(lo), 4), round(float(hi), 4))

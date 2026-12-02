@@ -39,8 +39,9 @@ def raw_texts(name: str) -> list[str]:
         return [r["text"] for r in read_jsonl(paths.HN_COMMENTS)
                 if 2015 <= r["year"] <= 2019]
     if name in ("arxiv_pre", "arxiv_post"):
+        src = paths.ARXIV_WIDE if paths.ARXIV_WIDE.exists() else paths.ARXIV_ABSTRACTS
         lo, hi = (2010, 2019) if name == "arxiv_pre" else (2023, 2026)
-        return [r["text"] for r in read_jsonl(paths.ARXIV_ABSTRACTS)
+        return [r["text"] for r in read_jsonl(src)
                 if lo <= r["year"] <= hi]
     if name in ("gpt2_ai", "webtext_human"):
         src = paths.GPT2_AI if name == "gpt2_ai" else paths.WEBTEXT_HUMAN

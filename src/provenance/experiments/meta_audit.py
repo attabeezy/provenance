@@ -33,11 +33,13 @@ def markdown_body(text: str) -> str:
     lines = []
     for ln in text.splitlines():
         s = ln.strip()
-        if not s or s.startswith(("#", "|", "-", "*", ">", "[", "---")):
+        if not s or s.startswith(("#", "|", "-", ">", "[", "---")):
             continue
         if re.match(r"^\d+\.\s", s):
             continue
-        lines.append(s)
+        if s.startswith("*Meta-audit"):  # the audit itself, not the paper
+            continue
+        lines.append(s.replace("*", ""))  # keep bold/italic-led prose
     return " ".join(lines)
 
 
@@ -52,12 +54,21 @@ def tex_body(text: str) -> str:
     opener_re = re.compile(
         r"^\\(?:emph|textbf|textit)\{([^{}]+)\}\s*(.*)$"
     )
+    para_re = re.compile(
+        r"^\\paragraph\*?\{(.*)\}\s*(.*)$"
+    )
     for ln in text.splitlines():
         s = ln.strip()
         if s.startswith("%"):
             continue
+        for pre in ("\\smallskip", "\\medskip", "\\bigskip"):
+            if s.startswith(pre):
+                s = s[len(pre):].strip()
         if s.startswith("\\noindent"):
             s = s[len("\\noindent"):].strip()
+        pm = para_re.match(s)
+        if pm:
+            s = f"{pm.group(1)} {pm.group(2)}"
         op = opener_re.match(s)
         if op:
             s = f"{op.group(1)} {op.group(2)}"

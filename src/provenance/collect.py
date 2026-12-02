@@ -100,8 +100,8 @@ ARXIV_QUARTERS = [
 ]
 
 
-def arxiv_fetch(date0, date1, start=0):
-    q = f"cat:cs.CL AND submittedDate:[{date0} TO {date1}]"
+def arxiv_fetch(date0, date1, start=0, cat="cs.CL"):
+    q = f"cat:{cat} AND submittedDate:[{date0} TO {date1}]"
     url = (
         f"{ARXIV_API}?search_query={urllib.request.quote(q)}"
         f"&sortBy=submittedDate&sortOrder=ascending"
@@ -112,10 +112,25 @@ def arxiv_fetch(date0, date1, start=0):
         return r.read()
 
 
-def collect_arxiv(years=None):
+def collect_arxiv(years=None, cat="cs.CL", per_quarter=100, dest=None):
+    """Collect arXiv abstracts for one category.
+
+    per_quarter caps how many abstracts are fetched per quarter by paging
+    through the submittedDate-ascending result list (100 per request).
+    The legacy corpus is cat=cs.CL, per_quarter=100 -> paths.ARXIV_ABSTRACTS.
+    Deep re-collections pass per_quarter=500 and their own dest file.
+    Appends, resumable, deduplicated by arXiv id.
+    """
     years = years or list(range(2010, 2027))
+    dest = dest or paths.ARXIV_ABSTRACTS
+    seen = set()
+    if dest.exists():
+        with open(dest, encoding="utf-8") as f:
+            for line in f:
+                if line.strip():
+                    seen.add(json.loads(line).get("id"))
     n_total = 0
-    with open(paths.ARXIV_ABSTRACTS, "a", encoding="utf-8") as out:
+    with open(dest, "a", encoding="utf-8") as out:
         for year in years:
             got = 0
             for i, (d0, d1) in enumerate(ARXIV_QUARTERS):
@@ -123,28 +138,43 @@ def collect_arxiv(years=None):
                     q_end = f"{year + 1}{d1}"
                 else:
                     q_end = f"{year}{d1}"
-                for attempt in range(4):
-                    try:
-                        xml = arxiv_fetch(f"{year}{d0}", q_end)
+                fetched = 0
+                start = 0
+                while fetched < per_quarter:
+                    for attempt in range(4):
+                        try:
+                            xml = arxiv_fetch(f"{year}{d0}", q_end,
+                                              start=start, cat=cat)
+                            break
+                        except Exception as e:
+                            print(f"ERR {year} Q{i+1} try{attempt}: {e}",
+                                  file=sys.stderr)
+                            time.sleep(20 * (attempt + 1))
+                    else:
                         break
-                    except Exception as e:
-                        print(f"ERR {year} Q{i+1} try{attempt}: {e}", file=sys.stderr)
-                        time.sleep(20 * (attempt + 1))
-                else:
-                    continue
-                root = ET.fromstring(xml)
-                entries = root.findall("a:entry", ARXIV_NS)
-                for e in entries:
-                    aid = e.findtext("a:id", namespaces=ARXIV_NS)
-                    text = re.sub(
-                        r"\s+", " ",
-                        (e.findtext("a:summary", namespaces=ARXIV_NS) or "").strip(),
-                    )
-                    if len(text.split()) >= 20:
-                        out.write(json.dumps({
-                            "year": year, "id": aid, "text": text,
-                        }) + "\n")
-                        got += 1
+                    root = ET.fromstring(xml)
+                    entries = root.findall("a:entry", ARXIV_NS)
+                    if not entries:
+                        break
+                    for e in entries:
+                        aid = e.findtext("a:id", namespaces=ARXIV_NS)
+                        if aid in seen:
+                            continue
+                        seen.add(aid)
+                        text = re.sub(
+                            r"\s+", " ",
+                            (e.findtext("a:summary", namespaces=ARXIV_NS) or "").strip(),
+                        )
+                        if len(text.split()) >= 20:
+                            out.write(json.dumps({
+                                "year": year, "id": aid, "text": text,
+                            }) + "\n")
+                            got += 1
+                            fetched += 1
+                    if len(entries) < 100:
+                        break
+                    start += 100
+                    time.sleep(6.0)
                 time.sleep(6.0)
             n_total += got
             print(f"{year}: {got} abstracts", flush=True)

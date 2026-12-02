@@ -28,6 +28,10 @@ WEBTEXT_ARX = DATA_RAW / "webtext.test.jsonl"
 GPT2_AI = DATA_RAW / "gpt2_ai.jsonl"
 WEBTEXT_HUMAN = DATA_RAW / "webtext_human.jsonl"
 
+# deep arXiv re-collections (paginated, per-quarter capped)
+ARXIV_WIDE = DATA_RAW / "arxiv_abstracts_wide.jsonl"   # cs.CL, deep sample
+ARXIV_CV = DATA_RAW / "arxiv_cscv_abstracts.jsonl"     # cs.CV control field
+
 # derived feature caches
 def feat_path(name: str) -> Path:
     return ANALYSIS / f"feat_{name}.jsonl"

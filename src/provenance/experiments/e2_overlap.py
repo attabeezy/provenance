@@ -39,7 +39,7 @@ POOLED = [
 
 
 def corpus_texts():
-    """Raw text lists for all eight corpora."""
+    """Raw text lists for all ten corpora."""
     tx = {name: [] for name in CORPORA}
     with open(paths.WIKI_PAIRS, encoding="utf-8") as f:
         for line in f:
@@ -59,7 +59,8 @@ def corpus_texts():
             r = json.loads(line)
             tx["hc3_human"].append(r["human"])
             tx["hc3_ai"].append(r["ai"])
-    with open(paths.ARXIV_ABSTRACTS, encoding="utf-8") as f:
+    arxiv_src = paths.ARXIV_WIDE if paths.ARXIV_WIDE.exists() else paths.ARXIV_ABSTRACTS
+    with open(arxiv_src, encoding="utf-8") as f:
         for line in f:
             r = json.loads(line)
             if 2010 <= r["year"] <= 2019:
@@ -130,36 +131,49 @@ def main():
               f"std_sent={d['std_sent_len']['mean']:.1f} "
               f"ttr={d['ttr']['mean']:.3f} word_len={d['mean_word_len']['mean']:.2f}")
 
-    # figure: pooled rates with CI, grouped bars (log scale)
+    # figure: pooled rates with CI - one small multiple per feature so the
+    # ten corpora stay readable (fixed order: humans, then AI, then mixed)
     plt.rcParams.update({
-        "font.size": 9, "axes.spines.top": False, "axes.spines.right": False,
-        "figure.dpi": 200, "savefig.bbox": "tight",
+        "font.size": 10, "axes.labelsize": 9, "axes.titlesize": 10,
+        "xtick.labelsize": 7, "ytick.labelsize": 8, "legend.fontsize": 8,
+        "axes.spines.top": False, "axes.spines.right": False,
+        "figure.dpi": 300, "savefig.bbox": "tight",
+        "axes.grid": True, "axes.grid.axis": "y", "grid.alpha": 0.2, "grid.linewidth": 0.5,
     })
-    fig, ax = plt.subplots(figsize=(7.2, 3.6))
-    feats = ["emdash", "core", "triad", "notxbut", "moreover", "delve"]
-    width = 0.12
-    colors = {
-        "wiki_ai": "#D55E00", "hc3_ai": "#E69F00", "wiki_human": "#009E73",
-        "hc3_human": "#F0E442", "gutenberg": "#0072B2", "hn_pre": "#56B4E9",
-        "arxiv_pre": "#CC79A7", "arxiv_post": "#999999",
+    order = ["gutenberg", "hn_pre", "wiki_human", "hc3_human",
+             "wiki_ai", "hc3_ai", "arxiv_pre", "arxiv_post"]
+    short = {
+        "gutenberg": "Gutenberg", "hn_pre": "HN 15-19",
+        "wiki_human": "Wiki (h)", "hc3_human": "Q&A (h)",
+        "wiki_ai": "Wiki (ai)", "hc3_ai": "Q&A (ai)",
+        "arxiv_pre": "cs.CL 10-19", "arxiv_post": "cs.CL 23-26",
     }
-    for ci_, name in enumerate(CORPORA):
-        xs, ys, es = [], [], []
-        for fi, feat in enumerate(feats):
+    human_set = {"gutenberg", "hn_pre", "wiki_human", "hc3_human"}
+    fig, axes = plt.subplots(2, 3, figsize=(7.0, 5.0))
+    feats = ["emdash", "core", "triad", "notxbut", "moreover", "delve"]
+    for ax, feat in zip(axes.flat, feats):
+        label = result["pooled"]["gutenberg"][feat]["label"]
+        for ci_, name in enumerate(order):
             e = result["pooled"][name][feat]
-            xs.append(fi + (ci_ - (len(CORPORA) - 1) / 2) * width)
-            ys.append(max(e["rate"], 1e-3))
-            es.append(e["ci"])
-        ax.bar(xs, ys, width=width, yerr=es, color=colors[name],
-               label=LABELS[name], capsize=1.5, error_kw={"lw": 0.8})
-    ax.set_yscale("log")
-    ax.set_xticks(range(len(feats)))
-    ax.set_xticklabels(["em-dash\n/1K", "slop lexicon\n/1K", "triads\n/1K",
-                        "not-X-but-Y\n/10K", "moreover\n/100K", "delve\n/100K"],
-                       fontsize=8)
-    ax.set_ylabel("pooled rate (log scale)", fontsize=8)
-    ax.legend(frameon=False, fontsize=7, ncol=2)
-    fig.tight_layout()
+            color = "#666666" if name == "arxiv_post" else (
+                "#0072B2" if name in human_set else "#D55E00")
+            ax.bar(ci_, max(e["rate"], 1e-3), width=0.62, color=color,
+                   yerr=e["ci"], capsize=2, error_kw={"lw": 0.7, "capthick": 0.7})
+        ax.set_yscale("log")
+        ax.set_title(label, fontsize=9)
+        ax.set_xticks(range(len(order)))
+        ax.set_xticklabels([short[n] for n in order], rotation=50,
+                           ha="right", fontsize=7)
+        ax.tick_params(axis="y", labelsize=8)
+    for ax in axes[1, :]:
+        pass  # labels stay per-panel; shared legend below
+    import matplotlib.patches as mpatches
+    handles = [mpatches.Patch(color="#0072B2", label="human corpora"),
+               mpatches.Patch(color="#D55E00", label="AI corpora"),
+               mpatches.Patch(color="#999999", label="post-2023 arXiv (mixed)")]
+    fig.legend(handles=handles, frameon=False, fontsize=8, ncol=3,
+               loc="lower center", bbox_to_anchor=(0.5, -0.02))
+    fig.tight_layout(rect=(0, 0.03, 1, 1))
     fig.savefig(paths.figure_path("e2_overlap.png"))
     fig.savefig(paths.figure_path("e2_overlap.pdf"))
     print("saved", paths.figure_path("e2_overlap.png"))
